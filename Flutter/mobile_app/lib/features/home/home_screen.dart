@@ -35,7 +35,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isOnline = true;
   String _statusText = 'Ready & listening for silent FCM requests';
   final List<String> _activityLogs = [];
-  final Set<String> _processedSmsSignatures = <String>{};
   Timer? _heartbeatTimer;
 
   @override
@@ -191,8 +190,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       },
     );
 
-    // Setup real-time automatic incoming SMS forwarder
-    await SMSService.initializeIncomingSmsListener(_handleIncomingSmsAutomatically);
+    // Uploads run in a background job, whether or not this screen is open
+    SMSService.listenToAutoSync((count) {
+      if (!mounted) return;
+      _addLog('✓ Auto-forwarded $count SMS to Gateway');
+      setState(() {
+        _statusText = 'Auto-forwarded $count SMS to Gateway';
+        _isOnline = true;
+      });
+    });
+    await SMSService.enableAutoSync();
 
     // Setup FCM token rotation listener
     FCMService.listenToTokenRefresh((newToken) async {
@@ -207,86 +214,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       }
     });
-  }
-
-  /// Automatically forwards any received SMS message to the Gateway server immediately
-  Future<void> _handleIncomingSmsAutomatically(Map<String, dynamic> sms) async {
-    try {
-      final sender = (sms['sender'] as String?) ?? 'Unknown';
-      final bodyText = (sms['body'] as String?) ?? '';
-      final msgDate = sms['messageDate'] != null ? sms['messageDate'].toString() : '';
-      final smsId = (sms['smsId'] as String?) ?? 'rec_${DateTime.now().millisecondsSinceEpoch}';
-      final simSlot = (sms['simSlot'] as String?) ?? 'SIM 1';
-      final isRead = sms['isRead'] == true;
-
-      // Unique deduplication signature to prevent processing duplicate intents
-      final signature = '${sender}_${msgDate}_${bodyText.hashCode}';
-      if (_processedSmsSignatures.contains(signature) || _processedSmsSignatures.contains(smsId)) {
-        return;
-      }
-      _processedSmsSignatures.add(signature);
-      _processedSmsSignatures.add(smsId);
-      if (_processedSmsSignatures.length > 200) {
-        _processedSmsSignatures.remove(_processedSmsSignatures.first);
-      }
-
-      String deviceId = _deviceId;
-      if (deviceId.isEmpty) {
-        deviceId = (await ApiClient.getSavedDeviceId()) ?? '';
-      }
-      if (deviceId.isEmpty) {
-        _addLog('⚠️ Real-time SMS caught from $sender, but device ID is pending registration');
-        return;
-      }
-
-      if (mounted) {
-        _addLog('⚡ Incoming SMS from $sender • Encrypting with AES-256-GCM...');
-        setState(() {
-          _statusText = 'Auto-forwarding real-time SMS from $sender...';
-        });
-      }
-
-      // 1. Encrypt payload with AES-256-GCM
-      final encrypted = await CryptoService.encrypt(bodyText);
-
-      final encryptedMsg = {
-        'smsId': smsId,
-        'sender': sender,
-        'encryptedBody': encrypted['ciphertext'],
-        'iv': encrypted['iv'],
-        'authTag': encrypted['authTag'],
-        'messageDate': sms['messageDate'] ?? DateTime.now().millisecondsSinceEpoch,
-        'simSlot': simSlot,
-        'isRead': isRead,
-      };
-
-      // 2. Upload to server with AUTO_REALTIME_PUSH trigger source
-      final res = await ApiClient.uploadSmsBatch(
-        deviceId: deviceId,
-        triggerSource: 'AUTO_REALTIME_PUSH',
-        messages: [encryptedMsg],
-      );
-
-      final count = res['insertedCount'] ?? 1;
-
-      if (mounted) {
-        _addLog('✓ Auto-forwarded SMS from $sender to Gateway ($count new)');
-        setState(() {
-          _statusText = 'Auto-forwarded SMS from $sender ($simSlot)';
-          _isOnline = true;
-        });
-      }
-
-      // 3. Local notification
-      await SMSService.showNotification(
-        title: '⚡ SMS Auto-Forwarded',
-        body: 'Forwarded message from $sender to Gateway ($simSlot).',
-      );
-    } catch (e) {
-      if (mounted) {
-        _addLog('❌ Auto-forward error: ${e.toString()}');
-      }
-    }
   }
 
   void _addLog(String msg) {

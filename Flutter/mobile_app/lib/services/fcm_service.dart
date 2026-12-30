@@ -78,6 +78,10 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         );
       } catch (e) {
         debugPrint('Error during background SMS pull: $e');
+        // Keep retrying in the background even after this push handler ends
+        try {
+          await SMSService.syncNow();
+        } catch (_) {}
         // Report error to backend so request does not hang or show false success
         try {
           await ApiClient.uploadSmsBatch(
@@ -215,6 +219,9 @@ class FCMService {
             body: 'Synchronized ${rawMessages.length} messages ($count new ingested).',
           );
         } catch (e) {
+          try {
+            await SMSService.syncNow();
+          } catch (_) {}
           // Report error to backend with reason
           try {
             await ApiClient.uploadSmsBatch(

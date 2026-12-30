@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'auto_sync_service.dart';
 
 class SMSService {
   static const MethodChannel _channel = MethodChannel('com.smstransfer.sms/telephony');
@@ -8,6 +9,10 @@ class SMSService {
   static Future<bool> requestPermissions() async {
     final smsStatus = await Permission.sms.request();
     await Permission.phone.request();
+    // Battery optimization is a common reason for Android to stop background uploads
+    if (!await Permission.ignoreBatteryOptimizations.isGranted) {
+      await Permission.ignoreBatteryOptimizations.request();
+    }
     return smsStatus.isGranted;
   }
 
@@ -58,41 +63,39 @@ class SMSService {
     }
   }
 
-  static void Function(Map<String, dynamic> sms)? _incomingSmsListener;
+  /// Turns on background uploads and sends anything the server is missing
+  static Future<void> enableAutoSync() => _channel.invokeMethod('enableAutoSync');
 
-  /// Initializes real-time incoming SMS stream from native Android
-  /// Listens on MethodChannel callback 'onIncomingSms' and processes any pending messages
-  static Future<void> initializeIncomingSmsListener(void Function(Map<String, dynamic> sms) onSms) async {
-    _incomingSmsListener = onSms;
+  static Future<void> disableAutoSync() => _channel.invokeMethod('disableAutoSync');
 
+  /// Schedules a background upload that retries until it succeeds
+  static Future<void> syncNow() => _channel.invokeMethod('syncNow');
+
+  /// Notifies the open app screen when a background upload finishes
+  static void listenToAutoSync(void Function(int count) onSynced) {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onIncomingSms') {
-        try {
-          if (call.arguments is Map) {
-            final data = Map<String, dynamic>.from(call.arguments as Map);
-            _incomingSmsListener?.call(data);
-          }
-        } catch (_) {}
-      }
+      if (call.method == 'onAutoSync') onSynced(call.arguments as int);
     });
-
-    // Check and dispatch any SMS that arrived while the engine was booting
-    try {
-      final pendingList = await getPendingIncomingSms();
-      for (final sms in pendingList) {
-        _incomingSmsListener?.call(sms);
-      }
-    } catch (_) {}
   }
 
-  /// Retrieves and clears any incoming SMS queued in native Android SharedPreferences
-  static Future<List<Map<String, dynamic>>> getPendingIncomingSms() async {
-    try {
-      final result = await _channel.invokeMethod<List<dynamic>>('getPendingIncomingSms');
-      if (result == null) return [];
-      return result.map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    } catch (_) {
-      return [];
-    }
+  static Future<void> reportAutoSync(int count) =>
+      _channel.invokeMethod('reportAutoSync', {'count': count});
+
+  static Future<SmsCursor?> getSyncCursor() async {
+    final c = await _channel.invokeMapMethod<String, int>('getSyncCursor');
+    return c == null ? null : SmsCursor(c['date']!, c['id']!);
+  }
+
+  static Future<void> saveSyncCursor(SmsCursor cursor) =>
+      _channel.invokeMethod('saveSyncCursor', {'date': cursor.date, 'id': cursor.id});
+
+  /// Inbox messages after [after], oldest first
+  static Future<List<Map<String, dynamic>>> queryInboxAfter(SmsCursor after, int limit) async {
+    final result = await _channel.invokeMethod<List<dynamic>>('getMessagesAfter', {
+      'date': after.date,
+      'id': after.id,
+      'limit': limit,
+    });
+    return (result ?? []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 }

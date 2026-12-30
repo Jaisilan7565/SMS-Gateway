@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'sms_service.dart';
 
 class ApiClient {
   static final FlutterSecureStorage _storage = const FlutterSecureStorage();
@@ -19,8 +20,9 @@ class ApiClient {
     _dio = Dio(
       BaseOptions(
         baseUrl: _baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        // A sleeping Render server takes 30s or more to wake up
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 90),
         headers: {'Content-Type': 'application/json'},
       ),
     );
@@ -38,7 +40,6 @@ class ApiClient {
           final path = error.requestOptions.path;
           final isAuthEndpoint = path.contains('/auth/mobile/login') ||
               path.contains('/auth/mobile/register') ||
-              path.contains('/auth/mobile/google') ||
               path.contains('/auth/refresh');
 
           // If request failed with 401 Unauthorized, automatically refresh session token
@@ -82,8 +83,8 @@ class ApiClient {
       final refreshDio = Dio(
         BaseOptions(
           baseUrl: _baseUrl,
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 90),
           headers: {'Content-Type': 'application/json'},
         ),
       );
@@ -169,35 +170,23 @@ class ApiClient {
     return data;
   }
 
-  static Future<Map<String, dynamic>> loginWithGoogle({
-    String? idToken,
-    String? email,
-    String? displayName,
-    String? photoUrl,
-    String? googleId,
-  }) async {
-    final payload = <String, dynamic>{};
-    if (idToken != null && idToken.isNotEmpty) payload['idToken'] = idToken;
-    if (email != null && email.isNotEmpty) payload['email'] = email;
-    if (displayName != null && displayName.isNotEmpty) {
-      payload['displayName'] = displayName;
+  /// Emails a reset link; the new password is chosen on the web page it opens
+  static Future<String> requestPasswordReset(String email) async {
+    try {
+      final res = await _dio.post('/auth/forgot-password', data: {'email': email});
+      return res.data['message'] as String;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(data is Map && data['message'] != null
+          ? data['message']
+          : 'Could not reach the server. Please try again.');
     }
-    if (photoUrl != null && photoUrl.isNotEmpty) payload['photoUrl'] = photoUrl;
-    if (googleId != null && googleId.isNotEmpty) payload['googleId'] = googleId;
-
-    final res = await _dio.post('/auth/mobile/google', data: payload);
-    final data = res.data['data'];
-    await _storage.write(key: 'access_token', value: data['accessToken']);
-    if (data['refreshToken'] != null && (data['refreshToken'] as String).isNotEmpty) {
-      await _storage.write(key: 'refresh_token', value: data['refreshToken']);
-    }
-    if (data['user']?['email'] != null) {
-      await _storage.write(key: 'user_email', value: data['user']['email']);
-    }
-    return data;
   }
 
   static Future<void> logout() async {
+    try {
+      await SMSService.disableAutoSync();
+    } catch (_) {}
     final deviceId = await _storage.read(key: 'device_id');
     if (deviceId != null && deviceId.isNotEmpty) {
       try {
@@ -231,15 +220,31 @@ class ApiClient {
     String? fcmToken,
   }) async {
     try {
-      final res = await _dio.patch('/devices/$deviceId/heartbeat', data: {
-        if (batteryLevel != null) 'batteryLevel': batteryLevel,
-        if (isCharging != null) 'isCharging': isCharging,
-        if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
-      });
-      return res.statusCode == 200;
+      await heartbeat(
+        deviceId: deviceId,
+        batteryLevel: batteryLevel,
+        isCharging: isCharging,
+        fcmToken: fcmToken,
+      );
+      return true;
     } catch (_) {
       return false;
     }
+  }
+
+  /// Sends a heartbeat and returns the server's device record; throws on failure
+  static Future<Map<String, dynamic>> heartbeat({
+    required String deviceId,
+    int? batteryLevel,
+    bool? isCharging,
+    String? fcmToken,
+  }) async {
+    final res = await _dio.patch('/devices/$deviceId/heartbeat', data: {
+      if (batteryLevel != null) 'batteryLevel': batteryLevel,
+      if (isCharging != null) 'isCharging': isCharging,
+      if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+    });
+    return Map<String, dynamic>.from(res.data['data']['device'] as Map);
   }
 
   static Future<String?> getSavedDeviceId() async {

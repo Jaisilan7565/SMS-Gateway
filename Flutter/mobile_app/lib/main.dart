@@ -3,6 +3,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'core/theme/app_colors.dart';
 import 'services/api_client.dart';
+// Keeps the background upload entry point in release builds
+// ignore: unused_import
+import 'services/auto_sync_service.dart';
 import 'services/crypto_service.dart';
 import 'services/fcm_service.dart';
 import 'features/auth/auth_screen.dart';

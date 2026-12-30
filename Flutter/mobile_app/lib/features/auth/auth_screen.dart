@@ -16,6 +16,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _loading = false;
   String _errorMessage = '';
+  String _infoMessage = '';
 
   final _emailController = TextEditingController(text: '');
   final _passwordController = TextEditingController(text: '');
@@ -59,6 +60,29 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
       });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _handleForgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      setState(() => _errorMessage = 'Enter your email address first');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _errorMessage = '';
+      _infoMessage = '';
+    });
+    try {
+      final message = await ApiClient.requestPasswordReset(email);
+      if (mounted) setState(() => _infoMessage = message);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.toString().replaceAll('Exception: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -218,6 +242,23 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                   ),
+
+                  if (_isLogin)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _loading ? null : _handleForgotPassword,
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+
+                  if (_infoMessage.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _infoMessage,
+                      style: const TextStyle(fontSize: 13, color: AppColors.ink),
+                    ),
+                  ],
 
                   if (_errorMessage.isNotEmpty) ...[
                     const SizedBox(height: 12),

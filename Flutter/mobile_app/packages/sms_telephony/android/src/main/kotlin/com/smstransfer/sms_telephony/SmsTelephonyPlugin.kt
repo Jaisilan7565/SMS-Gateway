@@ -1,6 +1,7 @@
 package com.smstransfer.sms_telephony
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -23,67 +24,40 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var appContext: Context? = null
     private val CHANNEL_NAME = "com.smstransfer.sms/telephony"
-    private val NOTIF_CHANNEL_ID = "sms_gateway_sync"
-    private var smsObserver: android.database.ContentObserver? = null
-    private var lastSeenSmsId: Long = 0L
 
     companion object {
         private const val TAG = "SMSGatewayPlugin"
-        private const val PREFS_NAME = "sms_gateway_prefs"
-        private const val KEY_PENDING_SMS = "pending_sms_json"
-        private var instance: SmsTelephonyPlugin? = null
+        private const val NOTIF_CHANNEL_ID = "sms_gateway_sync"
+        private val instances = mutableSetOf<SmsTelephonyPlugin>()
 
-        fun onSmsReceived(context: Context, smsData: Map<String, Any>) {
-            Log.i(TAG, "Dispatching incoming SMS to Flutter: sender=${smsData["sender"]}")
-            val plugin = instance
-            if (plugin != null && plugin.channel != null) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    plugin.channel?.invokeMethod("onIncomingSms", smsData)
+        fun createNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    NOTIF_CHANNEL_ID,
+                    "SMS Gateway Sync",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Notifications for SMS Gateway synchronization events"
+                    enableVibration(true)
+                    setShowBadge(true)
                 }
-            } else {
-                savePendingSms(context, smsData)
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                manager?.createNotificationChannel(channel)
             }
         }
 
-        fun savePendingSms(context: Context, smsData: Map<String, Any>) {
-            try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val existing = prefs.getString(KEY_PENDING_SMS, "[]") ?: "[]"
-                val jsonArray = org.json.JSONArray(existing)
-                val obj = org.json.JSONObject()
-                for ((k, v) in smsData) {
-                    obj.put(k, v)
-                }
-                jsonArray.put(obj)
-                prefs.edit().putString(KEY_PENDING_SMS, jsonArray.toString()).apply()
-                Log.i(TAG, "Saved incoming SMS to pending queue (size=${jsonArray.length()})")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error saving pending SMS: ${e.message}")
-            }
-        }
-
-        fun getAndClearPendingSms(context: Context): List<Map<String, Any>> {
-            val list = mutableListOf<Map<String, Any>>()
-            try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val raw = prefs.getString(KEY_PENDING_SMS, null) ?: return list
-                val jsonArray = org.json.JSONArray(raw)
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.getJSONObject(i)
-                    val map = mutableMapOf<String, Any>()
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        map[key] = obj.get(key)
-                    }
-                    list.add(map)
-                }
-                prefs.edit().remove(KEY_PENDING_SMS).apply()
-                Log.i(TAG, "Retrieved and cleared ${list.size} pending SMS")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error reading pending SMS: ${e.message}")
-            }
-            return list
+        fun buildNotification(context: Context, title: String, body: String): Notification {
+            createNotificationChannel(context)
+            val iconRes = context.resources.getIdentifier("ic_notification", "drawable", context.packageName).takeIf { it != 0 }
+                ?: android.R.drawable.stat_notify_sync
+            return NotificationCompat.Builder(context, NOTIF_CHANNEL_ID)
+                .setSmallIcon(iconRes)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .build()
         }
     }
 
@@ -93,103 +67,15 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, CHANNEL_NAME)
         channel?.setMethodCallHandler(this)
         createNotificationChannel(context)
-        instance = this
-        registerContentObserver(context)
+        instances.add(this)
         Log.i(TAG, "SmsTelephonyPlugin attached to engine (background or foreground)")
     }
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         channel = null
-        unregisterContentObserver()
-        if (instance == this) {
-            instance = null
-        }
+        instances.remove(this)
         appContext = null
-    }
-
-    private fun registerContentObserver(context: Context) {
-        if (smsObserver != null) return
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        smsObserver = object : android.database.ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) {
-                super.onChange(selfChange)
-                checkLatestSms(context)
-            }
-        }
-        try {
-            context.contentResolver.registerContentObserver(
-                Telephony.Sms.CONTENT_URI,
-                true,
-                smsObserver!!
-            )
-            Log.i(TAG, "Telephony ContentObserver registered for real-time incoming SMS")
-        } catch (e: Exception) {
-            Log.w(TAG, "ContentObserver registration note: ${e.message}")
-        }
-    }
-
-    private fun unregisterContentObserver() {
-        smsObserver?.let {
-            try {
-                appContext?.contentResolver?.unregisterContentObserver(it)
-            } catch (_: Exception) {}
-            smsObserver = null
-        }
-    }
-
-    private fun checkLatestSms(context: Context) {
-        try {
-            val permCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
-            if (permCheck != PackageManager.PERMISSION_GRANTED) return
-
-            val cursor = context.contentResolver.query(
-                Telephony.Sms.Inbox.CONTENT_URI,
-                arrayOf(
-                    Telephony.Sms._ID,
-                    Telephony.Sms.ADDRESS,
-                    Telephony.Sms.BODY,
-                    Telephony.Sms.DATE,
-                    Telephony.Sms.READ
-                ),
-                null,
-                null,
-                "${Telephony.Sms.DATE} DESC LIMIT 1"
-            )
-
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val idCol = it.getColumnIndex(Telephony.Sms._ID)
-                    val addressCol = it.getColumnIndex(Telephony.Sms.ADDRESS)
-                    val bodyCol = it.getColumnIndex(Telephony.Sms.BODY)
-                    val dateCol = it.getColumnIndex(Telephony.Sms.DATE)
-                    val readCol = it.getColumnIndex(Telephony.Sms.READ)
-
-                    val id = if (idCol >= 0) it.getLong(idCol) else 0L
-                    val date = if (dateCol >= 0) it.getLong(dateCol) else 0L
-
-                    val now = System.currentTimeMillis()
-                    if (id != lastSeenSmsId && (now - date) < 45000L) {
-                        lastSeenSmsId = id
-                        val sender = if (addressCol >= 0) it.getString(addressCol) ?: "Unknown" else "Unknown"
-                        val body = if (bodyCol >= 0) it.getString(bodyCol) ?: "" else ""
-                        val isRead = if (readCol >= 0) it.getInt(readCol) == 1 else false
-
-                        val smsMap = mapOf<String, Any>(
-                            "smsId" to id.toString(),
-                            "sender" to sender,
-                            "body" to body,
-                            "messageDate" to date,
-                            "simSlot" to "SIM 1",
-                            "isRead" to isRead
-                        )
-                        onSmsReceived(context, smsMap)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in checkLatestSms: ${e.message}")
-        }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -239,13 +125,48 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
                     result.error("NOTIF_ERROR", e.localizedMessage, null)
                 }
             }
-            "getPendingIncomingSms" -> {
-                try {
-                    val pending = getAndClearPendingSms(context)
-                    result.success(pending)
-                } catch (e: Exception) {
-                    result.error("PENDING_SMS_ERROR", e.localizedMessage, null)
+            "getMessagesAfter" -> {
+                val permCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
+                if (permCheck != PackageManager.PERMISSION_GRANTED) {
+                    result.error("PERMISSION_DENIED", "READ_SMS permission is not granted on this device", null)
+                    return
                 }
+                val date = call.argument<Number>("date")!!.toLong()
+                val id = call.argument<Number>("id")!!.toLong()
+                val limit = call.argument<Int>("limit") ?: 100
+                try {
+                    result.success(querySmsAfter(context, date, id, limit))
+                } catch (e: Exception) {
+                    result.error("SMS_QUERY_ERROR", e.localizedMessage, null)
+                }
+            }
+            "enableAutoSync" -> {
+                AutoSyncWorker.enable(context)
+                result.success(null)
+            }
+            "disableAutoSync" -> {
+                AutoSyncWorker.disable(context)
+                result.success(null)
+            }
+            "syncNow" -> {
+                AutoSyncWorker.syncNow(context)
+                result.success(null)
+            }
+            "getSyncCursor" -> result.success(AutoSyncWorker.getCursor(context))
+            "saveSyncCursor" -> {
+                AutoSyncWorker.saveCursor(
+                    context,
+                    call.argument<Number>("date")!!.toLong(),
+                    call.argument<Number>("id")!!.toLong()
+                )
+                result.success(null)
+            }
+            "reportAutoSync" -> {
+                // Tell the open app screen, which runs in a different engine
+                instances.filter { it !== this }.forEach {
+                    it.channel?.invokeMethod("onAutoSync", call.argument<Int>("count"))
+                }
+                result.success(null)
             }
             else -> {
                 result.notImplemented()
@@ -253,37 +174,9 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun createNotificationChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIF_CHANNEL_ID,
-                "SMS Gateway Sync",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notifications for SMS Gateway synchronization events"
-                enableVibration(true)
-                setShowBadge(true)
-            }
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            manager?.createNotificationChannel(channel)
-        }
-    }
-
     private fun showLocalNotification(context: Context, title: String, body: String) {
-        createNotificationChannel(context)
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val iconRes = context.resources.getIdentifier("ic_notification", "drawable", context.packageName).takeIf { it != 0 }
-            ?: android.R.drawable.stat_notify_sync
-
-        val builder = NotificationCompat.Builder(context, NOTIF_CHANNEL_ID)
-            .setSmallIcon(iconRes)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-
-        notificationManager.notify(1001, builder.build())
+        notificationManager.notify(1001, buildNotification(context, title, body))
     }
 
     private fun getActiveSimSlots(context: Context): Map<String, Any> {
@@ -326,15 +219,6 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun querySmsFromUri(context: Context, uri: Uri, limit: Int, dateFrom: Long?, dateTo: Long?): List<Map<String, Any>> {
-        val messages = mutableListOf<Map<String, Any>>()
-        val projection = arrayOf(
-            Telephony.Sms._ID,
-            Telephony.Sms.ADDRESS,
-            Telephony.Sms.BODY,
-            Telephony.Sms.DATE,
-            Telephony.Sms.READ
-        )
-
         val selectionParts = mutableListOf<String>()
         val selectionArgs = mutableListOf<String>()
 
@@ -350,7 +234,32 @@ class SmsTelephonyPlugin: FlutterPlugin, MethodChannel.MethodCallHandler {
 
         val selection = if (selectionParts.isNotEmpty()) selectionParts.joinToString(" AND ") else null
         val args = if (selectionArgs.isNotEmpty()) selectionArgs.toTypedArray() else null
-        val sortOrder = "${Telephony.Sms.DATE} DESC"
+        return querySms(context, uri, limit, selection, args, "${Telephony.Sms.DATE} DESC")
+    }
+
+    /** Inbox messages that come after the given one, oldest first. */
+    private fun querySmsAfter(context: Context, date: Long, id: Long, limit: Int): List<Map<String, Any>> {
+        val d = Telephony.Sms.DATE
+        val i = Telephony.Sms._ID
+        return querySms(
+            context, Telephony.Sms.Inbox.CONTENT_URI, limit,
+            "($d > ? OR ($d = ? AND $i > ?))",
+            arrayOf(date.toString(), date.toString(), id.toString()),
+            "$d ASC, $i ASC"
+        )
+    }
+
+    private fun querySms(
+        context: Context, uri: Uri, limit: Int, selection: String?, args: Array<String>?, sortOrder: String
+    ): List<Map<String, Any>> {
+        val messages = mutableListOf<Map<String, Any>>()
+        val projection = arrayOf(
+            Telephony.Sms._ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.READ
+        )
 
         var cursor: Cursor? = null
         try {
