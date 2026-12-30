@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import logger from '../utils/logger.js';
+import User from '../models/User.js';
 import { ROLES } from '../constants/roles.js';
 
 let io = null;
@@ -17,7 +18,7 @@ export const initSocket = (httpServer, corsOrigin) => {
   });
 
   // Socket authentication middleware
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
 
     if (!token) {
@@ -26,7 +27,12 @@ export const initSocket = (httpServer, corsOrigin) => {
 
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET || 'techglora_jwt_secret_dev_key_32chars_minimum_2026!');
+      const user = await User.findById(decoded.id);
+      if (!user || !user.isActive || user.isTokenRevoked(decoded.iat)) {
+        return next(new Error('Invalid or expired authentication token'));
+      }
       socket.user = decoded;
+      socket.join(`user:${decoded.id}`);
       return next();
     } catch (err) {
       return next(new Error('Invalid or expired authentication token'));
@@ -50,6 +56,11 @@ export const initSocket = (httpServer, corsOrigin) => {
   return io;
 };
 
+/** Closes a user's live connections, e.g. after a password change */
+export const disconnectUser = (userId) => {
+  io?.in(`user:${userId}`).disconnectSockets(true);
+};
+
 export const getIO = () => {
   return io;
 };
@@ -67,5 +78,6 @@ export const notifyAdmins = (event, payload) => {
 export default {
   initSocket,
   getIO,
+  disconnectUser,
   notifyAdmins
 };

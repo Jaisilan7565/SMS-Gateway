@@ -23,6 +23,17 @@ export const authLimiter = rateLimit({
   }
 });
 
+// Separate from the login limiter so reset requests cannot use up login attempts
+export const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res, next) => {
+    next(ApiError.tooManyRequests('Too many password reset attempts. Please wait 15 minutes.'));
+  }
+});
+
 // Pull trigger limiter: Protects mobile battery and cellular radio
 // Maximum 1 pull trigger per 15 seconds per target device
 export const pullTriggerLimiter = rateLimit({

@@ -57,8 +57,22 @@ const swaggerDocument = {
     '/auth/mobile/google': {
       post: {
         tags: ['Auth'],
-        summary: 'One-click Google OAuth verification',
-        responses: { 200: { description: 'Authenticated with Google' } }
+        summary: 'Sign in with a Google-signed ID token',
+        responses: { 200: { description: 'Authenticated with Google' }, 401: { description: 'Token not verified' } }
+      }
+    },
+    '/auth/forgot-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Email a password reset link',
+        responses: { 200: { description: 'Same answer whether or not the account exists' } }
+      }
+    },
+    '/auth/reset-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Set a new password using the emailed token',
+        responses: { 200: { description: 'Password changed' }, 400: { description: 'Link invalid or expired' } }
       }
     },
     '/devices/register': {

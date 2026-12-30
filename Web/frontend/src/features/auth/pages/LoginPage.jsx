@@ -131,6 +131,13 @@ export const LoginPage = () => {
             </Button>
           </form>
 
+          <a
+            href="#forgot-password"
+            className="block w-fit mx-auto mt-4 text-[13px] font-medium text-brand-700 hover:underline"
+          >
+            Forgot password?
+          </a>
+
           {/* Security Banner */}
           <div className="mt-6 pt-5 border-t border-line flex items-center justify-center gap-2 text-[12px] text-muted text-center">
             <ShieldCheck className="w-4 h-4 text-brand-700" />

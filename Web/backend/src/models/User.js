@@ -46,7 +46,14 @@ const UserSchema = new mongoose.Schema(
     },
     lastLoginAt: {
       type: Date
-    }
+    },
+    // Sessions issued before this moment are no longer accepted
+    passwordChangedAt: {
+      type: Date
+    },
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiresAt: { type: Date, select: false },
+    resetRequestedAt: { type: Date, select: false }
   },
   {
     timestamps: true
@@ -57,6 +64,11 @@ const UserSchema = new mongoose.Schema(
 UserSchema.methods.comparePassword = async function (password) {
   if (!this.passwordHash) return false;
   return bcrypt.compare(password, this.passwordHash);
+};
+
+// JWT "iat" is in whole seconds
+UserSchema.methods.isTokenRevoked = function (issuedAt) {
+  return Boolean(this.passwordChangedAt) && issuedAt < Math.floor(this.passwordChangedAt.getTime() / 1000);
 };
 
 // Static helper to hash password

@@ -31,10 +31,25 @@ export const mobileLoginSchema = {
 
 export const googleOAuthSchema = {
   body: Joi.object({
-    idToken: Joi.string().allow('', null).optional(),
-    email: Joi.string().email().optional(),
-    displayName: Joi.string().allow('', null).optional(),
-    photoUrl: Joi.string().allow('', null).optional(),
-    googleId: Joi.string().allow('', null).optional()
-  }).or('idToken', 'email')
+    idToken: Joi.string().required()
+  })
+};
+
+export const forgotPasswordSchema = {
+  body: Joi.object({
+    email: Joi.string().email().required()
+  })
+};
+
+export const resetPasswordSchema = {
+  body: Joi.object({
+    token: Joi.string().hex().length(64).required().messages({
+      '*': 'This reset link is not valid'
+    }),
+    // bcrypt ignores everything after 72 bytes
+    password: Joi.string().min(8).max(72, 'utf8').required().messages({
+      'string.min': 'Password must be at least 8 characters long',
+      'string.max': 'Password is too long'
+    })
+  })
 };

@@ -36,11 +36,22 @@ services:
       - key: ADMIN_EMAIL
         value: admin@sms.com
       - key: ADMIN_PASSWORD
-        value: Admin@1234
+        sync: false # Set on Render. Only used when the admin account is first created
       - key: ADMIN_NAME
         value: Super Administrator
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false # Paste raw JSON or base64 of firebase-service-account.json
+      # Password reset emails: fill these in on the Render dashboard
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: SMS Gateway
+      - key: FRONTEND_URL
+        sync: false # The address where you open the web dashboard
+      - key: ADMIN_RECOVERY_EMAIL
+        sync: false
       - key: CORS_ORIGIN
         value: "*"
 

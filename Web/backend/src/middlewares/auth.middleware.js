@@ -31,6 +31,10 @@ export const verifyToken = async (req, res, next) => {
       return next(ApiError.forbidden('This user account has been deactivated'));
     }
 
+    if (user.isTokenRevoked(decoded.iat)) {
+      return next(ApiError.unauthorized('Password was changed. Please sign in again'));
+    }
+
     req.user = user;
     return next();
   } catch (error) {

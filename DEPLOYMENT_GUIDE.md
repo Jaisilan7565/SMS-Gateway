@@ -58,7 +58,7 @@ If you prefer to configure each service manually in the Render dashboard:
    | `JWT_REFRESH_EXPIRES_IN` | `7d` |
    | `ENCRYPTION_MASTER_KEY` | *32+ character random string* |
    | `ADMIN_EMAIL` | `admin@sms.com` |
-   | `ADMIN_PASSWORD` | `Admin@1234` |
+   | `ADMIN_PASSWORD` | *(choose a strong password)* |
    | `ADMIN_NAME` | `Super Administrator` |
    | `FIREBASE_SERVICE_ACCOUNT_JSON` | *Paste contents of firebase-service-account.json* |
    | `CORS_ORIGIN` | `*` (or your frontend Render URL) |

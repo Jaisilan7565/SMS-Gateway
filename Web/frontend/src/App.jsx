@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import DevicesPage from './features/devices/pages/DevicesPage';
 import SMSInboxPage from './features/sms/pages/SMSInboxPage';
 import AuditLogsPage from './features/audit/pages/AuditLogsPage';
 import LoginPage from './features/auth/pages/LoginPage';
+import ResetPasswordPage from './features/auth/pages/ResetPasswordPage';
 import PullModal from './features/sms/components/PullModal';
 import SyncProgressBanner from './components/common/SyncProgressBanner';
 import { useToast } from './components/common/Toast';
@@ -44,7 +45,20 @@ const MOBILE_NAV_ITEMS = [
   { id: 'audit', label: 'Audit', icon: ShieldAlert }
 ];
 
+// #reset-password=<token> comes from the emailed link, #forgot-password from the login page
+const readResetHash = () => {
+  const match = window.location.hash.match(/^#(?:reset-password=([0-9a-f]+)|forgot-password)$/i);
+  return match ? { token: match[1] || null } : null;
+};
+
 export const App = () => {
+  const [reset, setReset] = useState(readResetHash);
+  useEffect(() => {
+    const onHashChange = () => setReset(readResetHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const dispatch = useDispatch();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -162,6 +176,20 @@ export const App = () => {
       socket.off('system:purged');
     };
   }, [isAuthenticated, queryClient, showToast, dispatch]);
+
+  if (reset) {
+    return (
+      <ResetPasswordPage
+        key={reset.token || 'request'}
+        token={reset.token}
+        onClose={(passwordChanged) => {
+          window.history.replaceState(null, '', window.location.pathname);
+          if (passwordChanged) dispatch(logout());
+          setReset(null);
+        }}
+      />
+    );
+  }
 
   if (!isAuthenticated) {
     return <LoginPage />;

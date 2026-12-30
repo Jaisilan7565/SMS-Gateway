@@ -1,5 +1,6 @@
 import authService from './auth.service.js';
 import ApiResponse from '../../utils/apiResponse.js';
+import logger from '../../utils/logger.js';
 
 class AuthController {
   async adminLogin(req, res, next) {
@@ -61,13 +62,9 @@ class AuthController {
 
   async mobileGoogleOAuth(req, res, next) {
     try {
-      const { idToken, email, displayName, photoUrl, googleId } = req.body;
+      const { idToken } = req.body;
       const result = await authService.mobileGoogleOAuth({
         idToken,
-        email,
-        displayName,
-        photoUrl,
-        googleId,
         ipAddress: req.ip,
         userAgent: req.headers['user-agent']
       });
@@ -83,6 +80,42 @@ class AuthController {
       const token = req.cookies?.refreshToken || req.body?.refreshToken;
       const result = await authService.refreshToken(token);
       return ApiResponse.success(res, result, 'Tokens refreshed successfully');
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async forgotPassword(req, res, next) {
+    try {
+      authService.assertPasswordResetConfigured();
+      // Not awaited: the response time would otherwise reveal whether the account exists
+      authService
+        .requestPasswordReset({
+          email: req.body.email,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent']
+        })
+        .catch((err) => logger.error(`Password reset email failed: ${err.message}`));
+      return ApiResponse.success(
+        res,
+        {},
+        'If that account exists, a reset link has been emailed. It works for 30 minutes.'
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async resetPassword(req, res, next) {
+    try {
+      const result = await authService.resetPassword({
+        token: req.body.token,
+        password: req.body.password,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent']
+      });
+      res.clearCookie('refreshToken');
+      return ApiResponse.success(res, result, 'Password changed. Please sign in with the new password.');
     } catch (err) {
       next(err);
     }
