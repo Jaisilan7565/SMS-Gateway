@@ -24,6 +24,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import api from '../../../services/api';
+import { formatDateTime } from '../../../utils/date';
 import {
   openPullModal,
   openDeleteModal,
@@ -497,10 +498,7 @@ export const SMSInboxPage = () => {
                         {m.body}
                       </td>
                       <td className="py-3.5 px-4 text-subtle whitespace-nowrap text-[12px]">
-                        {new Date(m.messageDate).toLocaleString([], {
-                          dateStyle: 'short',
-                          timeStyle: 'short'
-                        })}
+                        {formatDateTime(m.messageDate)}
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
@@ -574,7 +572,7 @@ export const SMSInboxPage = () => {
                     isSelected ? 'bg-brand-50/70' : 'hover:bg-brand-50/30'
                   }`}
                 >
-                  {/* Top Bar: Select, Sender, Slot, Date */}
+                  {/* Top Bar: Select, Sender, Slot */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
@@ -596,14 +594,9 @@ export const SMSInboxPage = () => {
                       {m.simSlot === 'SIM 1' && <StatusBadge tone="sim1">SIM 1</StatusBadge>}
                       {m.simSlot === 'SIM 2' && <StatusBadge tone="sim2">SIM 2</StatusBadge>}
                     </div>
-
-                    <span className="text-[11px] text-muted shrink-0">
-                      {new Date(m.messageDate).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
-                    </span>
                   </div>
+
+                  <div className="text-[12px] font-medium text-ink-2">{formatDateTime(m.messageDate)}</div>
 
                   {/* Device Tag */}
                   <div className="text-[11px] text-muted flex items-center gap-1">

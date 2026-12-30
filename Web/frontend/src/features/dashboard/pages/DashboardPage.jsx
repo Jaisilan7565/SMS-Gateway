@@ -14,6 +14,7 @@ import {
   Radio
 } from 'lucide-react';
 import api from '../../../services/api';
+import { formatDateTime } from '../../../utils/date';
 import { openPullModal, setActiveTab } from '../../../store/slices/uiSlice';
 import { Card, CardTitle, Button, StatusBadge } from '../../../components/common/ui';
 import TopographicCard from '../../../components/common/TopographicCard';
@@ -325,12 +326,12 @@ export const DashboardPage = () => {
                     className="p-3.5 rounded-2xl bg-panel border border-line hover:border-line-strong transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                         <span className="text-[13px] font-bold text-ink">{m.sender}</span>
                         {m.simSlot === 'SIM 1' && <StatusBadge tone="sim1">SIM 1</StatusBadge>}
                         {m.simSlot === 'SIM 2' && <StatusBadge tone="sim2">SIM 2</StatusBadge>}
                         <span className="text-[11px] text-subtle">
-                          {new Date(m.messageDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatDateTime(m.messageDate)}
                         </span>
                       </div>
                       <p className="text-[13px] text-ink-2 leading-relaxed break-words font-mono">

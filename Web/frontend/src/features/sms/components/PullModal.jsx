@@ -6,6 +6,7 @@ import { Zap, X, Smartphone, Calendar, Layers, Clock, ShieldCheck, Loader2 } fro
 import api from '../../../services/api';
 import { closePullModal, setActiveSyncJob } from '../../../store/slices/uiSlice';
 import { Button } from '../../../components/common/ui';
+import DateField from '../../../components/common/DateField';
 import CustomSelect from '../../../components/common/CustomSelect';
 import { useToast } from '../../../components/common/Toast';
 import { backdrop, modal } from '../../../utils/motion';
@@ -233,26 +234,8 @@ export const PullModal = () => {
             {/* Conditional Date Range pickers */}
             {filterType === 'DATE_RANGE' && (
               <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block text-[11px] font-medium text-muted mb-1">From Date</label>
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                    required
-                    className="w-full h-10 px-3 rounded-xl bg-card border border-line-strong text-[13px] text-ink focus:outline-none focus:border-brand-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-muted mb-1">To Date</label>
-                  <input
-                    type="date"
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                    required
-                    className="w-full h-10 px-3 rounded-xl bg-card border border-line-strong text-[13px] text-ink focus:outline-none focus:border-brand-700"
-                  />
-                </div>
+                <DateField label="From Date" value={dateFrom} onChange={setDateFrom} required />
+                <DateField label="To Date" value={dateTo} onChange={setDateTo} required />
               </div>
             )}
 

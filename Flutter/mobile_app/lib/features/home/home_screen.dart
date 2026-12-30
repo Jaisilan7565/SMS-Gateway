@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:battery_plus/battery_plus.dart';
+import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/common/topographic_card.dart';
 import '../../widgets/common/pill_button.dart';
@@ -218,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _addLog(String msg) {
     setState(() {
-      _activityLogs.insert(0, '${DateTime.now().toLocal().toString().split('.').first}: $msg');
+      _activityLogs.insert(0, '${DateFormat('dd/MM/yyyy hh:mm:ss a').format(DateTime.now())}: $msg');
     });
   }
 

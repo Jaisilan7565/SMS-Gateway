@@ -14,6 +14,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import api from '../../../services/api';
+import { formatDateTime } from '../../../utils/date';
 import { openPullModal, setFilterDevice } from '../../../store/slices/uiSlice';
 import { Card, CardTitle, Button, StatusBadge } from '../../../components/common/ui';
 import PageHeader from '../../../components/common/PageHeader';
@@ -161,7 +162,7 @@ export const DevicesPage = () => {
                       </span>
                       <span className="font-medium text-subtle">
                         {device.lastSeenAt
-                          ? new Date(device.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          ? formatDateTime(device.lastSeenAt)
                           : 'Never'}
                       </span>
                     </div>

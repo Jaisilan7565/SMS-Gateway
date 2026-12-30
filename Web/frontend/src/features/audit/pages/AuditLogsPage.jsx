@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Clock, User, Globe, Activity, Trash2, AlertTriangle, Database } from 'lucide-react';
 import api from '../../../services/api';
+import { formatDateTimeSeconds } from '../../../utils/date';
 import { Card, CardTitle, StatusBadge, Button, TableSkeleton } from '../../../components/common/ui';
 import PageHeader from '../../../components/common/PageHeader';
 import { useToast } from '../../../components/common/Toast';
@@ -80,10 +81,7 @@ export const AuditLogsPage = () => {
                 logs.map((log) => (
                   <tr key={log._id} className="hover:bg-panel/50 transition-colors">
                     <td className="py-3.5 px-4 text-subtle whitespace-nowrap text-[12px]">
-                      {new Date(log.timestamp).toLocaleString([], {
-                        dateStyle: 'short',
-                        timeStyle: 'medium'
-                      })}
+                      {formatDateTimeSeconds(log.timestamp)}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <StatusBadge
